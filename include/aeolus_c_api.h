@@ -42,6 +42,19 @@ const char* aeolus_get_stop_name (AeolusContext* ctx, int division, int stop);
 
 int aeolus_enable_stop (AeolusContext* ctx, int division, int stop, int enable);
 int aeolus_is_stop_enabled (AeolusContext* ctx, int division, int stop);
+
+/* Familia del registro, como la declara el modelo de tubo. Las consolas suelen
+   distinguirlas visualmente (la lengueteria en rojo, por ejemplo). */
+typedef enum AeolusStopType
+{
+    AEOLUS_STOP_UNKNOWN   = 0,
+    AEOLUS_STOP_PRINCIPAL = 1,
+    AEOLUS_STOP_FLUTE     = 2,
+    AEOLUS_STOP_REED      = 3,
+    AEOLUS_STOP_STRING    = 4
+} AeolusStopType;
+
+int aeolus_get_stop_type (AeolusContext* ctx, int division, int stop);
 int aeolus_enable_all_stops (AeolusContext* ctx, int enable);
 
 /* Bitmask of the MIDI channels a division listens on (bit 0 = channel 1). */

@@ -199,6 +199,30 @@ int aeolus_is_stop_enabled (AeolusContext* ctx, int division, int stop)
     return div->isStopEnabled (stop) ? 1 : 0;
 }
 
+int aeolus_get_stop_type (AeolusContext* ctx, int division, int stop)
+{
+    if (ctx == nullptr)
+        return AEOLUS_STOP_UNKNOWN;
+
+    auto* impl = AeolusDetail::implOf (ctx);
+
+    if (division < 0 || division >= impl->engine.getDivisionCount())
+        return AEOLUS_STOP_UNKNOWN;
+
+    auto* div = impl->engine.getDivisionByIndex (division);
+
+    if (stop < 0 || stop >= div->getStopsCount())
+        return AEOLUS_STOP_UNKNOWN;
+
+    switch (div->getStopByIndex (stop).getType()) {
+        case Stop::Type::Principal: return AEOLUS_STOP_PRINCIPAL;
+        case Stop::Type::Flute:     return AEOLUS_STOP_FLUTE;
+        case Stop::Type::Reed:      return AEOLUS_STOP_REED;
+        case Stop::Type::String:    return AEOLUS_STOP_STRING;
+        default:                    return AEOLUS_STOP_UNKNOWN;
+    }
+}
+
 int aeolus_get_division_midi_mask (AeolusContext* ctx, int division)
 {
     if (ctx == nullptr)
