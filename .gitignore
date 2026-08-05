@@ -1,0 +1,13 @@
+# Directorios de build
+build/
+build-*/
+
+# Audio renderizado y scratch de tests
+out/
+
+# Editor / SO
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
