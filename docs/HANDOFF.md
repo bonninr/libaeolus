@@ -1,5 +1,25 @@
 # aeolus-core — Project Handoff
 
+> **Nota de estructura (agosto 2026).** Este documento se escribió cuando todo
+> vivía en un solo repositorio. El proyecto está ahora repartido en tres:
+>
+> | repo | qué se llevó |
+> |---|---|
+> | **libaeolus** (este) | el motor, el shim de JUCE, `data/`, la API C, `binres`, `render`, `capitest` y los tests golden |
+> | **aeolus-wasm** | la build de Emscripten, el prelude del worklet, el processor y el componente `AeolusEngine` |
+> | **aeolus-web** | `index.html`, `app.js`, `style.css` y los teclados en pantalla |
+>
+> Lo que sigue vale como historial técnico: **las causas raíz, las trampas y
+> las mediciones siguen siendo ciertas**. Lo que ya no vale son las rutas y los
+> nombres de script (§2, §3, §9), que se movieron a los repos de arriba. Cada
+> repo tiene su README al día.
+>
+> Traducción de lo más usado:
+> `scripts/build-wasm.sh` → `aeolus-wasm/scripts/build.sh`;
+> `scripts/assemble-web.sh` → `aeolus-web/scripts/build.sh`;
+> `scripts/wasm-smoke.js` → `aeolus-wasm/scripts/smoke.cjs`;
+> `web/src/*` → repartido entre `aeolus-wasm/src/` y `aeolus-web/src/`.
+
 A headless, **JUCE-free** C++ port of the aeolus_plugin (Arthur Benilov, GPL-3.0)
 DSP engine. Goal: a portable `libaeolus` core + CLI/WASM voices that render
 identical audio to the original VST.
