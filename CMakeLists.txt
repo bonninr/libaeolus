@@ -1,18 +1,21 @@
 # ----------------------------------------------------------------------------
 #
-#  libaeolus - motor de organo aeolus, headless y sin JUCE.
+#  libaeolus - headless, JUCE-free aeolus organ engine.
 #
-#  Puerto del DSP de aeolus_plugin (Arthur Benilov, GPL-3.0) a una libreria
-#  portable con una API C estable (include/aeolus_c_api.h).
+#  A port of the aeolus_plugin DSP (Arthur Benilov, GPL-3.0) to a portable
+#  library with a stable C API (include/aeolus_c_api.h).
 #
-#  Se puede usar de dos formas:
+#  Two ways to use it:
 #
-#    1. Standalone: configura y construye tambien las herramientas nativas
+#    1. Standalone: also configures and builds the native tools
 #       (aeolus-render, aeolus-capi-test).
 #
-#    2. Como subproyecto (add_subdirectory / submodulo git), que es como lo
-#       consume aeolus-wasm. En ese caso las herramientas se desactivan solas
-#       y solo se exportan los targets aeolus::core y aeolus::capi.
+#    2. As a subproject (add_subdirectory / git submodule), which is how
+#       aeolus-wasm consumes it. The tools then switch themselves off and only
+#       the aeolus::core and aeolus::capi targets are exported.
+#
+#  Build-time options live in include/aeolus_config.h, which auto-detects the
+#  target and picks a profile. Nothing here needs a per-platform fork.
 #
 #  Copyright (C) 2026 aeolus-core contributors
 #  Licensed under GPL-3.0
@@ -31,25 +34,61 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# -O2 mantiene rapida la compilacion de la (enorme) unidad de BinaryData.
+# -O2 keeps the (huge) BinaryData translation unit fast to compile.
 set(CMAKE_CXX_FLAGS_RELEASE "-O2")
 
-# Somos subproyecto si alguien nos incluyo con add_subdirectory.
+# We are a subproject if somebody pulled us in with add_subdirectory.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(AEOLUS_IS_TOP_LEVEL ON)
 else()
     set(AEOLUS_IS_TOP_LEVEL OFF)
 endif()
 
-option(AEOLUS_BUILD_TOOLS "Construir aeolus-render y aeolus-capi-test" ${AEOLUS_IS_TOP_LEVEL})
+option(AEOLUS_BUILD_TOOLS "Build aeolus-render and aeolus-capi-test" ${AEOLUS_IS_TOP_LEVEL})
 
 # ----------------------------------------------------------------------------
-# BinaryData: genera el namespace de recursos embebidos (compatible con JUCE)
-# a partir de data/.
+# Target profile.
+#
+# aeolus_config.h detects the platform on its own, so this is only needed to
+# force a profile (say, to build the embedded configuration natively in order
+# to measure its footprint before flashing anything).
 
-# binres tiene que ejecutarse en la maquina de compilacion. Al compilar cruzado
-# (Emscripten) el binres compilado para el target no se puede ejecutar, asi que
-# hay que pasar uno nativo por AEOLUS_BINRES. Ver aeolus-wasm/scripts/build.sh.
+set(AEOLUS_PROFILE "auto" CACHE STRING "Target profile: auto|desktop|wasm|embedded")
+set_property(CACHE AEOLUS_PROFILE PROPERTY STRINGS auto desktop wasm embedded)
+
+if(AEOLUS_PROFILE STREQUAL "auto")
+    if(EMSCRIPTEN)
+        set(AEOLUS_RESOLVED_PROFILE "wasm")
+    else()
+        set(AEOLUS_RESOLVED_PROFILE "desktop")
+    endif()
+else()
+    set(AEOLUS_RESOLVED_PROFILE "${AEOLUS_PROFILE}")
+endif()
+
+message(STATUS "libaeolus profile: ${AEOLUS_RESOLVED_PROFILE}")
+
+# ----------------------------------------------------------------------------
+# BinaryData: generates the JUCE-compatible embedded-resource namespace from
+# the data directory.
+
+# Where the embedded resources come from. Pointing this at a subset is the only
+# way to shrink the footprint: EngineGlobal generates a waveform for EVERY
+# model it finds in BinaryData, whether or not the organ config exposes it.
+# With all 85 ranks, startup settles around 300 MB of RSS - far past what a
+# microcontroller has.
+set(AEOLUS_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    CACHE PATH "Resource directory to embed")
+
+set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+# Without listing the resources as dependencies, changing the data directory
+# regenerates nothing and the build silently uses a stale BinaryData.
+file(GLOB_RECURSE AEOLUS_DATA_FILES CONFIGURE_DEPENDS "${AEOLUS_DATA_DIR}/*")
+
+# binres has to run on the build machine. When cross-compiling (Emscripten) the
+# target-built binres cannot be executed, so a native one must be passed in via
+# AEOLUS_BINRES. See aeolus-wasm/scripts/build.sh.
 if(AEOLUS_BINRES)
     set(BINRES_COMMAND "${AEOLUS_BINRES}")
     set(BINRES_DEPENDS "${AEOLUS_BINRES}")
@@ -58,20 +97,6 @@ else()
     set(BINRES_COMMAND binres)
     set(BINRES_DEPENDS binres)
 endif()
-
-# De donde salen los recursos embebidos. Apuntarlo a un subconjunto es la unica
-# forma de reducir la huella: EngineGlobal genera la onda de TODOS los modelos
-# que encuentre en BinaryData, independientemente de que la config del organo
-# los exponga o no. Con los 85 rangos completos el arranque se asienta sobre
-# los 300 MB de RSS, muy por encima de lo que da un microcontrolador.
-set(AEOLUS_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data"
-    CACHE PATH "Directorio de recursos a embeber")
-
-set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-
-# Sin listar los recursos como dependencias, cambiar data/ no regenera nada y
-# se compila contra un BinaryData obsoleto sin previo aviso.
-file(GLOB_RECURSE AEOLUS_DATA_FILES CONFIGURE_DEPENDS "${AEOLUS_DATA_DIR}/*")
 
 add_custom_command(
     OUTPUT
@@ -82,21 +107,30 @@ add_custom_command(
     COMMAND
         "${BINRES_COMMAND}" "${AEOLUS_DATA_DIR}" "${GEN_DIR}/BinaryData.h" "${GEN_DIR}/BinaryData.cpp"
     DEPENDS ${BINRES_DEPENDS} ${AEOLUS_DATA_FILES}
-    COMMENT "Generando BinaryData desde ${AEOLUS_DATA_DIR}"
+    COMMENT "Generating BinaryData from ${AEOLUS_DATA_DIR}"
 )
 
 # ----------------------------------------------------------------------------
-# Motor (C++): DSP original + shim de JUCE.
+# Engine (C++): the original DSP plus the JUCE shim.
 
-if(NOT EMSCRIPTEN)
+if(AEOLUS_RESOLVED_PROFILE STREQUAL "desktop")
     find_package(Threads REQUIRED)
 endif()
 
 file(GLOB AEOLUS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/lib/aeolus/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/lib/aeolus/dsp/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/lib/aeolus/mts/*.cpp"
 )
+
+# MTS-ESP: the real client only works where dlopen does. Everywhere else a stub
+# with the same symbols gets compiled and the engine falls back to 12-TET, so
+# engine.cpp needs no platform #ifdefs. Both files define the same symbols, so
+# exactly one of them must be in the build.
+if(AEOLUS_RESOLVED_PROFILE STREQUAL "desktop")
+    list(APPEND AEOLUS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/lib/aeolus/mts/libMTSClient.cpp")
+else()
+    list(APPEND AEOLUS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/lib/aeolus/mts/libMTSClient_stub.cpp")
+endif()
 
 add_library(aeolus-core STATIC
     "${GEN_DIR}/BinaryData.cpp"
@@ -108,6 +142,7 @@ add_library(aeolus::core ALIAS aeolus-core)
 
 target_include_directories(aeolus-core
     PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/lib"
         "${GEN_DIR}"
 )
@@ -117,35 +152,37 @@ target_compile_definitions(aeolus-core
         AEOLUS_MULTIBUS_OUTPUT=0
 )
 
-if(EMSCRIPTEN)
-    # La build WASM es de un solo hilo: Worker ejecuta sus jobs en linea en vez
-    # de en un hilo aparte. La convolucion debe quedarse sincrona, que es el
-    # valor por defecto de la API C (aeolus_set_synchronous_convolution).
-    target_compile_definitions(aeolus-core PUBLIC AEOLUS_NO_THREADS=1)
+# Force the profile only when it was asked for explicitly; on auto we let
+# aeolus_config.h detect it, so a consumer compiling the sources outside CMake
+# gets the same answer.
+if(NOT AEOLUS_PROFILE STREQUAL "auto")
+    string(TOUPPER "${AEOLUS_RESOLVED_PROFILE}" AEOLUS_PROFILE_UPPER)
+    target_compile_definitions(aeolus-core PUBLIC AEOLUS_PROFILE_${AEOLUS_PROFILE_UPPER}=1)
+endif()
 
-    # La tabla de IRs de engine.cpp inicializa miembros size_t desde los
-    # `const int` de BinaryData. GCC avisa; clang lo convierte en error.
-    # Preferimos bajar el aviso a tocar las fuentes DSP originales.
-    target_compile_options(aeolus-core PRIVATE -Wno-c++11-narrowing)
-else()
+if(AEOLUS_RESOLVED_PROFILE STREQUAL "desktop")
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS "10")
-        # GCC < 10 deja std::filesystem en una libreria aparte.
+        # GCC < 10 keeps std::filesystem in a separate runtime library.
         target_link_libraries(aeolus-core PUBLIC stdc++fs)
     endif()
 
-    # Worker corre su cola de trabajos en un std::thread.
+    # Worker runs its job queue on a std::thread.
     target_link_libraries(aeolus-core PUBLIC Threads::Threads)
 
-    # libMTSClient carga el master MTS-ESP con dlopen. Bajo Emscripten dlopen
-    # es un stub que falla y libMTSClient cae a 12-TET solo, asi que alli no
-    # hace falta nada.
+    # libMTSClient loads the MTS-ESP master with dlopen.
     if(UNIX AND NOT APPLE)
         target_link_libraries(aeolus-core PUBLIC ${CMAKE_DL_LIBS})
     endif()
 endif()
 
+# engine.cpp's IR table brace-initialises size_t members from BinaryData's
+# `const int` sizes. GCC warns; clang makes it an error.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(aeolus-core PRIVATE -Wno-c++11-narrowing)
+endif()
+
 # ----------------------------------------------------------------------------
-# API C: la frontera estable. Es lo unico que deberia consumir un cliente.
+# C API: the stable boundary. It is the only thing a consumer should use.
 
 add_library(aeolus-capi STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src/aeolus_c_api.cpp"
@@ -161,15 +198,18 @@ target_include_directories(aeolus-capi
 target_link_libraries(aeolus-capi PUBLIC aeolus-core)
 
 # ----------------------------------------------------------------------------
-# Herramientas nativas (solo en build standalone).
+# Native tools (standalone builds only).
 
-if(AEOLUS_BUILD_TOOLS AND NOT EMSCRIPTEN)
+# Gated on being able to run the result, not on the profile: building the
+# embedded configuration natively is how its footprint gets measured before
+# anything is flashed.
+if(AEOLUS_BUILD_TOOLS AND NOT EMSCRIPTEN AND NOT CMAKE_CROSSCOMPILING)
 
     add_executable(aeolus-render tools/render/render.cpp)
     target_link_libraries(aeolus-render PRIVATE aeolus-core)
 
     add_executable(aeolus-capi-test tools/capitest/capitest.c)
-    # Un driver C enlazado contra libs C++ necesita el runtime de C++.
+    # A C driver linked against C++ static libs needs the C++ runtime.
     set_target_properties(aeolus-capi-test PROPERTIES LINKER_LANGUAGE CXX)
     target_link_libraries(aeolus-capi-test PRIVATE aeolus-capi)
 

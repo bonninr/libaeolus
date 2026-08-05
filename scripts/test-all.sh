@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Ejecuta todas las comprobaciones de libaeolus.
+# Runs every check in libaeolus.
 #
 #   scripts/test-all.sh
 
@@ -9,21 +9,21 @@ set -e
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-echo "=== construyendo ==="
+echo "=== building ==="
 cmake -S . -B build -G Ninja > /dev/null
 ninja -C build
 
 echo
-echo "=== smoke test de la API C (C puro) ==="
+echo "=== C API smoke test (pure C) ==="
 ./build/aeolus-capi-test
 
 echo
-echo "=== test de render golden ==="
+echo "=== golden render test ==="
 scripts/golden-test.sh
 
 echo
-echo "=== determinismo del convolver (la fila realtime debe variar) ==="
+echo "=== convolver determinism (the realtime row must vary) ==="
 scripts/convolver-determinism.sh
 
 echo
-echo "todas las comprobaciones pasaron"
+echo "all checks passed"

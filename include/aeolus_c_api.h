@@ -43,8 +43,8 @@ const char* aeolus_get_stop_name (AeolusContext* ctx, int division, int stop);
 int aeolus_enable_stop (AeolusContext* ctx, int division, int stop, int enable);
 int aeolus_is_stop_enabled (AeolusContext* ctx, int division, int stop);
 
-/* Familia del registro, como la declara el modelo de tubo. Las consolas suelen
-   distinguirlas visualmente (la lengueteria en rojo, por ejemplo). */
+/* Stop family, as declared by the pipe model. Consoles usually distinguish
+   these visually - reeds labelled in red, for instance. */
 typedef enum AeolusStopType
 {
     AEOLUS_STOP_UNKNOWN   = 0,

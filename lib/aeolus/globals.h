@@ -21,6 +21,10 @@
 
 #include "juce_slim/juce_slim.h"
 
+// [aeolus-core] Every build-time option in one place. Each source includes
+// globals.h, so pulling the config in here reaches all of them.
+#include "aeolus_config.h"
+
 #define AEOLUS_NAMESPACE_BEGIN namespace aeolus {
 #define AEOLUS_NAMESPACE_END }
 #define AEOLUS_USING_NAMESPACE using namespace aeolus;
