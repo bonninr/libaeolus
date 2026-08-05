@@ -1,0 +1,4 @@
+# Los scripts de shell tienen que quedarse en LF: con CRLF el kernel no
+# encuentra el interprete del shebang ("/bin/bash^M: bad interpreter").
+*.sh text eol=lf
+*.cjs text eol=lf
