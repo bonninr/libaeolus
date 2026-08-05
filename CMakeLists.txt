@@ -59,7 +59,19 @@ else()
     set(BINRES_DEPENDS binres)
 endif()
 
+# De donde salen los recursos embebidos. Apuntarlo a un subconjunto es la unica
+# forma de reducir la huella: EngineGlobal genera la onda de TODOS los modelos
+# que encuentre en BinaryData, independientemente de que la config del organo
+# los exponga o no. Con los 85 rangos completos el arranque se asienta sobre
+# los 300 MB de RSS, muy por encima de lo que da un microcontrolador.
+set(AEOLUS_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    CACHE PATH "Directorio de recursos a embeber")
+
 set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+# Sin listar los recursos como dependencias, cambiar data/ no regenera nada y
+# se compila contra un BinaryData obsoleto sin previo aviso.
+file(GLOB_RECURSE AEOLUS_DATA_FILES CONFIGURE_DEPENDS "${AEOLUS_DATA_DIR}/*")
 
 add_custom_command(
     OUTPUT
@@ -68,9 +80,9 @@ add_custom_command(
     COMMAND
         ${CMAKE_COMMAND} -E make_directory "${GEN_DIR}"
     COMMAND
-        "${BINRES_COMMAND}" "${CMAKE_CURRENT_SOURCE_DIR}/data" "${GEN_DIR}/BinaryData.h" "${GEN_DIR}/BinaryData.cpp"
-    DEPENDS ${BINRES_DEPENDS}
-    COMMENT "Generando BinaryData desde data/"
+        "${BINRES_COMMAND}" "${AEOLUS_DATA_DIR}" "${GEN_DIR}/BinaryData.h" "${GEN_DIR}/BinaryData.cpp"
+    DEPENDS ${BINRES_DEPENDS} ${AEOLUS_DATA_FILES}
+    COMMENT "Generando BinaryData desde ${AEOLUS_DATA_DIR}"
 )
 
 # ----------------------------------------------------------------------------
