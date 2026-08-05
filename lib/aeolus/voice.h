@@ -30,6 +30,15 @@
 #include <vector>
 #include <atomic>
 
+// [aeolus-core] Longitud de la DelayLine que retrasa el armonico del tubo para
+// que el chiff suene primero. El retardo real es medio periodo del fundamental
+// (~1400 muestras en el tubo mas grave imaginable), pero el original reserva un
+// segundo entero: 176 KB por voz. Se puede recortar sin cambiar el sonido, y en
+// un microcontrolador hay que hacerlo.
+#ifndef AEOLUS_VOICE_DELAY_SAMPLES
+  #define AEOLUS_VOICE_DELAY_SAMPLES SAMPLE_RATE
+#endif
+
 AEOLUS_NAMESPACE_BEGIN
 
 class Engine;
@@ -94,7 +103,15 @@ private:
 class VoicePool final
 {
 public:
-    constexpr static int DefaultMaxVoices = 512;
+    // [aeolus-core] Cada Voice reserva una DelayLine de un segundo (176 KB),
+    // asi que el pool por defecto pide unos 158 MB solo en existir. En un
+    // microcontrolador eso es inviable: definir AEOLUS_MAX_VOICES al compilar
+    // permite bajarlo sin tocar esta fuente.
+#ifndef AEOLUS_MAX_VOICES
+  #define AEOLUS_MAX_VOICES 512
+#endif
+
+    constexpr static int DefaultMaxVoices = AEOLUS_MAX_VOICES;
 
     VoicePool(Engine& engine, int maxVoices = DefaultMaxVoices);
 

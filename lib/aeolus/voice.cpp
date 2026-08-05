@@ -29,7 +29,7 @@ Voice::Voice(Engine& engine)
     , _state{}
     , _stopIndex{-1}
     , _buffer{0}
-    , _delayLine{SAMPLE_RATE}
+    , _delayLine{AEOLUS_VOICE_DELAY_SAMPLES}
     , _delay{0}
     , _chiff{}
     , _panPosition{0.0f}
