@@ -92,6 +92,32 @@
 #endif
 
 /* -------------------------------------------------------------------------
+ *  std::filesystem
+ *
+ *  The shim uses <filesystem> for path handling and for the directory scan
+ *  behind Model::loadExternalPipes, which looks for user pipe models next to
+ *  the organ config. On a desktop that folder rarely exists; on a
+ *  microcontroller it never does.
+ *
+ *  Compiling it out is not just about size. On ESP-IDF, any use of
+ *  <filesystem> pulls libstdc++'s directory support, which drags libnosys's
+ *  opendir/readdir/mkdir/getcwd into the link - and those clash with ESP-IDF's
+ *  own VFS definitions of the same symbols, so the image will not link at all.
+ *
+ *  With this set, path handling falls back to stat and string searches, and
+ *  the directory iterator becomes an empty range: the external-pipe scan finds
+ *  nothing, which is what happens on those targets anyway.
+ * ------------------------------------------------------------------------- */
+
+#ifndef AEOLUS_NO_STD_FILESYSTEM
+  #if defined(AEOLUS_PROFILE_EMBEDDED)
+    #define AEOLUS_NO_STD_FILESYSTEM 1
+  #else
+    #define AEOLUS_NO_STD_FILESYSTEM 0
+  #endif
+#endif
+
+/* -------------------------------------------------------------------------
  *  Voice pool
  *
  *  The engine's biggest memory consumer, and it does not depend on how many

@@ -12,6 +12,11 @@
 
 #pragma once
 
+// The shim itself is configured per target (directory scanning, for one), so
+// it pulls the config in directly rather than relying on globals.h, which
+// includes this header first.
+#include "aeolus_config.h"
+
 #include <string>
 #include <vector>
 #include <map>
@@ -31,7 +36,10 @@
 #include <functional>
 #include <mutex>
 #include <condition_variable>
-#include <filesystem>
+
+#if ! AEOLUS_NO_STD_FILESYSTEM
+  #include <filesystem>
+#endif
 
 namespace juce
 {
@@ -170,7 +178,10 @@ public:
     String (long v) : _s (std::to_string (v)) {}
     String (long long v) : _s (std::to_string (v)) {}
     String (unsigned long long v) : _s (std::to_string (v)) {}
-    String (size_t v) : _s (std::to_string (v)) {}
+    // Spelled out rather than taking size_t: on 32-bit targets (Xtensa, ARM32)
+    // size_t is unsigned int, which would redeclare the constructor above.
+    // These three cover size_t on every target we build for.
+    String (unsigned long v) : _s (std::to_string (v)) {}
     String (float v) : _s (std::to_string (v)) {}
     String (double v) : _s (std::to_string (v)) {}
 
@@ -691,13 +702,15 @@ public:
     DirectoryEntry operator*() const;
     RangedDirectoryIterator& operator++();
 
-    bool operator!= (const RangedDirectoryIterator& other) const noexcept { return _it != other._it; }
+    bool operator!= (const RangedDirectoryIterator& other) const noexcept;
 
     RangedDirectoryIterator begin() { return *this; }
     RangedDirectoryIterator end() { return RangedDirectoryIterator(); }
 
 private:
+#if ! AEOLUS_NO_STD_FILESYSTEM
     std::filesystem::recursive_directory_iterator _it;
+#endif
     bool _recurse = false;
 };
 

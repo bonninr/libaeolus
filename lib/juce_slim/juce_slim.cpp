@@ -9,11 +9,22 @@
 
 #include "juce_slim/juce_slim.h"
 
-#include <filesystem>
 #include <fstream>
 #include <vector>
 
-namespace fs = std::filesystem;
+#if AEOLUS_NO_STD_FILESYSTEM
+  // Path handling without <filesystem>: see aeolus_config.h.
+  #include <climits>
+  #include <sys/stat.h>
+  #include <unistd.h>
+
+  #ifndef PATH_MAX
+    #define PATH_MAX 256
+  #endif
+#else
+  #include <filesystem>
+  namespace fs = std::filesystem;
+#endif
 
 namespace juce
 {
@@ -308,6 +319,121 @@ var JSON::parse (InputStream& stream)
 //==============================================================================
 // File
 
+#if AEOLUS_NO_STD_FILESYSTEM
+
+// POSIX and plain string handling instead of std::filesystem. See
+// aeolus_config.h: on ESP-IDF, touching <filesystem> pulls libstdc++'s
+// directory support, which drags libnosys's opendir/readdir/mkdir/getcwd into
+// the link - and those clash with ESP-IDF's own VFS definitions of the same
+// symbols. Nothing here needs more than stat and a search for the last slash.
+
+namespace {
+
+constexpr char kSeparator = '/';
+
+std::string::size_type lastSeparator (const std::string& p)
+{
+    return p.find_last_of ("/\\");
+}
+
+bool statMode (const std::string& path, mode_t& mode)
+{
+    struct stat st {};
+
+    if (path.empty() || ::stat (path.c_str(), &st) != 0)
+        return false;
+
+    mode = st.st_mode;
+    return true;
+}
+
+} // namespace
+
+File File::getCurrentWorkingDirectory()
+{
+    char buffer[PATH_MAX];
+
+    if (::getcwd (buffer, sizeof (buffer)) != nullptr)
+        return File (std::string (buffer));
+
+    return File (std::string ("/"));
+}
+
+File File::getChildFile (const String& child) const
+{
+    const std::string c = child.toStdString();
+
+    if (_path.empty())
+        return File (c);
+
+    if (! c.empty() && (c.front() == '/' || c.front() == '\\'))
+        return File (c);   // already absolute
+
+    std::string joined = _path;
+    if (joined.back() != '/' && joined.back() != '\\')
+        joined += kSeparator;
+
+    return File (joined + c);
+}
+
+File File::getParentDirectory() const
+{
+    const auto slash = lastSeparator (_path);
+
+    if (slash == std::string::npos)
+        return File (std::string());
+
+    return File (_path.substr (0, slash == 0 ? 1 : slash));
+}
+
+String File::getFileName() const
+{
+    const auto slash = lastSeparator (_path);
+    return String (slash == std::string::npos ? _path : _path.substr (slash + 1));
+}
+
+String File::getFileNameWithoutExtension() const
+{
+    const std::string name = getFileName().toStdString();
+    const auto dot = name.find_last_of ('.');
+
+    // A leading dot is part of the name, not an extension.
+    return String (dot == std::string::npos || dot == 0 ? name : name.substr (0, dot));
+}
+
+String File::getFileExtension() const
+{
+    const std::string name = getFileName().toStdString();
+    const auto dot = name.find_last_of ('.');
+
+    return String (dot == std::string::npos || dot == 0 ? std::string() : name.substr (dot));
+}
+
+String File::getFullPathName() const
+{
+    return String (_path);
+}
+
+bool File::exists() const
+{
+    mode_t mode {};
+    return statMode (_path, mode);
+}
+
+bool File::existsAsFile() const
+{
+    mode_t mode {};
+    return statMode (_path, mode) && S_ISREG (mode);
+}
+
+bool File::isDirectory() const
+{
+    mode_t mode {};
+    return statMode (_path, mode) && S_ISDIR (mode);
+}
+
+#else
+
 File File::getCurrentWorkingDirectory()
 {
     return File (fs::current_path().string());
@@ -357,6 +483,8 @@ bool File::isDirectory() const
 {
     return ! _path.empty() && fs::is_directory (fs::path (_path));
 }
+
+#endif
 
 //==============================================================================
 // FileInputStream / FileOutputStream
@@ -619,6 +747,33 @@ File File::getSpecialLocation (SpecialLocationType)
     return File (std::string());
 }
 
+#if AEOLUS_NO_STD_FILESYSTEM
+
+// An empty range. See aeolus_config.h: instantiating the real iterator drags
+// libnosys's opendir/readdir into the link, which collides with ESP-IDF's VFS.
+
+RangedDirectoryIterator::RangedDirectoryIterator (const File&, bool recurse)
+    : _recurse (recurse)
+{
+}
+
+DirectoryEntry RangedDirectoryIterator::operator*() const
+{
+    return DirectoryEntry (File (std::string()));
+}
+
+RangedDirectoryIterator& RangedDirectoryIterator::operator++()
+{
+    return *this;
+}
+
+bool RangedDirectoryIterator::operator!= (const RangedDirectoryIterator&) const noexcept
+{
+    return false;   // begin() == end(), so range-for never enters the body
+}
+
+#else
+
 RangedDirectoryIterator::RangedDirectoryIterator (const File& directory, bool recurse)
     : _recurse (recurse)
 {
@@ -645,5 +800,12 @@ RangedDirectoryIterator& RangedDirectoryIterator::operator++()
     _it.increment (ec);
     return *this;
 }
+
+bool RangedDirectoryIterator::operator!= (const RangedDirectoryIterator& other) const noexcept
+{
+    return _it != other._it;
+}
+
+#endif
 
 } // namespace juce
