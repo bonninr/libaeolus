@@ -89,6 +89,31 @@ int aeolus_get_voice_count (AeolusContext* ctx);
 
 void aeolus_set_volume (AeolusContext* ctx, float volume);
 void aeolus_enable_limiter (AeolusContext* ctx, int enabled);
+/* Reverb algorithm.
+
+   Convolution uses measured impulse responses and sounds like the room they
+   were recorded in, but it transforms the whole response on every block. That
+   cost is a spike inside the audio callback, not an average, so a device can
+   miss its deadline - producing continuous dropouts - while its overall CPU
+   load still reads as idle. Phones and MCUs generally need the algorithmic
+   reverb, which costs a fixed handful of operations per sample. */
+typedef enum AeolusReverbType
+{
+    AEOLUS_REVERB_CONVOLUTION = 0,
+    AEOLUS_REVERB_ALGORITHMIC = 1
+} AeolusReverbType;
+
+void aeolus_set_reverb_type (AeolusContext* ctx, int type);
+int aeolus_get_reverb_type (AeolusContext* ctx);
+
+/* Character of the algorithmic reverb. Each value is 0..1: room_size sets the
+   tail length, damping how fast the highs die away, width the stereo spread.
+   Ignored while convolution is selected, but remembered. */
+void aeolus_set_reverb_params (AeolusContext* ctx, float room_size, float damping, float width);
+
+/* Reverb tail in seconds, for whichever algorithm is selected. */
+float aeolus_get_reverb_length (AeolusContext* ctx);
+
 void aeolus_set_reverb_ir (AeolusContext* ctx, int num);
 int aeolus_get_reverb_ir (AeolusContext* ctx);
 int aeolus_get_reverb_ir_count (void);

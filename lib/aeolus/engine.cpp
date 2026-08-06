@@ -443,6 +443,8 @@ Engine::Engine()
     , _tremulantBuffer{1, SUB_FRAME_LENGTH}
     , _tremulantPhase{0.0f}
     , _convolver{}
+    , _simpleReverb{}
+    , _reverbType{(int) ReverbType::Convolution}
     , _selectedIR{0}
     , _irSwitchEvents{}
     , _reverbTailCounter{0}
@@ -478,6 +480,11 @@ void Engine::prepareToPlay(float sampleRate, int frameSize)
     setReverbIR(_selectedIR);
     _convolver.setDryWet(1.0f, 0.25f, true);
 
+    // The algorithmic reverb runs on the output buffer, which is already at
+    // the device rate - not at the engine's internal 44100.
+    _simpleReverb.prepareToPlay(sampleRate);
+    _simpleReverb.setDryWet(1.0f, _simpleReverb.getWet());
+
     _interpolator.setRatio(SAMPLE_RATE_F / sampleRate); // 44100 / sampleRate
     _interpolator.reset();
 
@@ -511,14 +518,44 @@ void Engine::postReverbIR(int num)
     _irSwitchEvents.send({num});
 }
 
+void Engine::setReverbType(ReverbType type)
+{
+    const int wanted = (int) type;
+
+    if (_reverbType.exchange(wanted) == wanted)
+        return;
+
+    // Whatever was ringing in the reverb that just went out of circuit would
+    // come back on the next switch, seconds later and out of context.
+    _simpleReverb.reset();
+
+    if (wanted == (int) ReverbType::Convolution) {
+        // Reloading the IR is what clears the convolver's history, and it
+        // restarts the tail counter that gates it.
+        setReverbIR(_selectedIR);
+    } else {
+        // The convolver runs only while this counter is positive.
+        _reverbTailCounter = 0;
+    }
+}
+
+void Engine::setReverbParams(const dsp::SimpleReverb::Params& params)
+{
+    _simpleReverb.setParams(params);
+}
+
 float Engine::getReverbLengthInSeconds() const
 {
+    if (getReverbType() == ReverbType::Algorithmic)
+        return _simpleReverb.getLengthInSeconds();
+
     return float(_convolver.length()) * SAMPLE_RATE_R;
 }
 
 void Engine::setReverbWet(float v)
 {
     _convolver.setDryWet(1.0f, v);
+    _simpleReverb.setDryWet(1.0f, v);
 }
 
 void Engine::setVolume(float v)
@@ -587,7 +624,13 @@ void Engine::process(float* outL, float* outR, int numFrames, bool isNonRealtime
     else
         _reverbTailCounter = jmax(0, _reverbTailCounter - origNumFrames);
 
-    if (_reverbTailCounter > 0 && _convolver.isAudible()) {
+    if (getReverbType() == ReverbType::Algorithmic) {
+        // No tail gating here: the network is cheap enough to run through
+        // silence, and skipping blocks would chop the tail it is meant to hold.
+        if (_simpleReverb.getWet() > 0.0f)
+            _simpleReverb.process(origOutL, origOutR, origOutL, origOutR, origNumFrames);
+    }
+    else if (_reverbTailCounter > 0 && _convolver.isAudible()) {
         _convolver.setNonRealtime(isNonRealtime);
         _convolver.process(origOutL, origOutR, origOutL, origOutR, origNumFrames);
     }

@@ -383,6 +383,44 @@ void aeolus_enable_limiter (AeolusContext* ctx, int enabled)
         AeolusDetail::implOf (ctx)->engine.enableLimiter (enabled != 0);
 }
 
+void aeolus_set_reverb_type (AeolusContext* ctx, int type)
+{
+    if (ctx == nullptr)
+        return;
+
+    const auto selected = type == AEOLUS_REVERB_ALGORITHMIC
+                            ? Engine::ReverbType::Algorithmic
+                            : Engine::ReverbType::Convolution;
+
+    AeolusDetail::implOf (ctx)->engine.setReverbType (selected);
+}
+
+int aeolus_get_reverb_type (AeolusContext* ctx)
+{
+    if (ctx == nullptr)
+        return AEOLUS_REVERB_CONVOLUTION;
+
+    return (int) AeolusDetail::implOf (ctx)->engine.getReverbType();
+}
+
+void aeolus_set_reverb_params (AeolusContext* ctx, float room_size, float damping, float width)
+{
+    if (ctx == nullptr)
+        return;
+
+    dsp::SimpleReverb::Params params;
+    params.roomSize = room_size;
+    params.damping = damping;
+    params.width = width;
+
+    AeolusDetail::implOf (ctx)->engine.setReverbParams (params);
+}
+
+float aeolus_get_reverb_length (AeolusContext* ctx)
+{
+    return ctx == nullptr ? 0.0f : AeolusDetail::implOf (ctx)->engine.getReverbLengthInSeconds();
+}
+
 void aeolus_set_reverb_ir (AeolusContext* ctx, int num)
 {
     if (ctx != nullptr)

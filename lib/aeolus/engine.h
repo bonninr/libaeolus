@@ -30,6 +30,7 @@
 #include "aeolus/audioparam.h"
 #include "aeolus/levelmeter.h"
 #include "aeolus/dsp/convolver.h"
+#include "aeolus/dsp/simplereverb.h"
 #include "aeolus/dsp/interpolator.h"
 #include "aeolus/dsp/limiter.h"
 
@@ -224,6 +225,40 @@ public:
     void prepareToPlay(float sampleRate, int frameSize);
 
     /**
+     * Which reverb runs in the output stage.
+     */
+    enum class ReverbType
+    {
+        Convolution = 0,    ///< Measured impulse responses. Faithful, but costly.
+        Algorithmic = 1     ///< Schroeder-Moorer network. Cheap and constant-cost.
+    };
+
+    /**
+     * Selects the reverb algorithm.
+     *
+     * Convolution has to transform the whole impulse response every block, so
+     * on a phone or an MCU it can miss the audio deadline even while the CPU
+     * looks idle - the load is a spike inside the callback, not an average.
+     * The algorithmic reverb costs the same handful of operations per sample
+     * whatever is sounding, which is what makes it safe on those devices.
+     *
+     * @note This can be called on the audio thread; the switch itself only
+     *       flips a flag, so the outgoing tail is cut rather than faded.
+     */
+    void setReverbType(ReverbType type);
+
+    /**
+     * Returns the reverb algorithm currently in use.
+     */
+    ReverbType getReverbType() const noexcept { return (ReverbType) _reverbType.load(); }
+
+    /**
+     * Tunes the algorithmic reverb. Ignored while convolution is selected,
+     * but remembered, so switching back keeps the character.
+     */
+    void setReverbParams(const dsp::SimpleReverb::Params& params);
+
+    /**
      * Set the reverb IR bu its number.
      * @note This can be called upon initialisation or on the audio thread.
      */
@@ -402,6 +437,8 @@ private:
     std::atomic<bool> _limiterEnabled{};
 
     dsp::Convolver _convolver;
+    dsp::SimpleReverb _simpleReverb;
+    std::atomic<int> _reverbType;
     std::atomic<int> _selectedIR;
     RingBuffer<IRSwithEvent, 1024> _irSwitchEvents;
     int _reverbTailCounter;
