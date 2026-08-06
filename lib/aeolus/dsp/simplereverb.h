@@ -48,6 +48,11 @@ class SimpleReverb
 {
 public:
 
+    /// Network topology. Public because the delay tunings live in the .cpp.
+    constexpr static int NumCombs = 8;
+    constexpr static int NumAllpasses = 4;
+    constexpr static int NumChannels = 2;
+
     /** Reverb character. All values are normalised to [0..1]. */
     struct Params
     {
@@ -127,10 +132,6 @@ private:
             return output;
         }
     };
-
-    constexpr static int NumCombs = 8;
-    constexpr static int NumAllpasses = 4;
-    constexpr static int NumChannels = 2;
 
     void updateCoefficients();
 
