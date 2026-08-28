@@ -1,24 +1,27 @@
 # aeolus-core — Project Handoff
 
-> **Nota de estructura (agosto 2026).** Este documento se escribió cuando todo
-> vivía en un solo repositorio. El proyecto está ahora repartido en tres:
+> **Structural note (August 2026).** This document was written when everything
+> lived in a single repository. The project is now split across six:
 >
-> | repo | qué se llevó |
+> | repo | what it took |
 > |---|---|
-> | **libaeolus** (este) | el motor, el shim de JUCE, `data/`, la API C, `binres`, `render`, `capitest` y los tests golden |
-> | **aeolus-wasm** | la build de Emscripten, el prelude del worklet, el processor y el componente `AeolusEngine` |
-> | **aeolus-web** | `index.html`, `app.js`, `style.css` y los teclados en pantalla |
+> | **libaeolus** (this one) | the engine, the JUCE shim, `data/`, the C API, `binres`, `render`, `capitest` and the golden tests |
+> | **aeolus-wasm** | the Emscripten build, the worklet prelude, the processor and the `AeolusEngine` component |
+> | **aeolus-web** | `index.html`, `app.js`, `style.css` and the on-screen keyboards |
+> | **pipestart** | the RtAudio/RtMidi daemon that plays at boot |
+> | **aeolus-esp32** | the ESP32-S3 benchmark harness |
+> | **aeolus-android** | the JNI bridge, the MIDI layer and the phone interface |
 >
-> Lo que sigue vale como historial técnico: **las causas raíz, las trampas y
-> las mediciones siguen siendo ciertas**. Lo que ya no vale son las rutas y los
-> nombres de script (§2, §3, §9), que se movieron a los repos de arriba. Cada
-> repo tiene su README al día.
+> What follows stands as technical history: **the root causes, the traps and
+> the measurements are still true**. What no longer holds are the paths and
+> script names (§2, §3, §9), which moved to the repositories above. Each
+> repository has an up-to-date README of its own.
 >
-> Traducción de lo más usado:
+> Translation of the ones used most:
 > `scripts/build-wasm.sh` → `aeolus-wasm/scripts/build.sh`;
 > `scripts/assemble-web.sh` → `aeolus-web/scripts/build.sh`;
 > `scripts/wasm-smoke.js` → `aeolus-wasm/scripts/smoke.cjs`;
-> `web/src/*` → repartido entre `aeolus-wasm/src/` y `aeolus-web/src/`.
+> `web/src/*` → split between `aeolus-wasm/src/` and `aeolus-web/src/`.
 
 A headless, **JUCE-free** C++ port of the aeolus_plugin (Arthur Benilov, GPL-3.0)
 DSP engine. Goal: a portable `libaeolus` core + CLI/WASM voices that render
