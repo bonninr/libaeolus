@@ -29,7 +29,9 @@
 #include "aeolus/sequencer.h"
 #include "aeolus/audioparam.h"
 #include "aeolus/levelmeter.h"
+#if ! AEOLUS_NO_CONVOLUTION
 #include "aeolus/dsp/convolver.h"
+#endif
 #include "aeolus/dsp/simplereverb.h"
 #include "aeolus/dsp/interpolator.h"
 #include "aeolus/dsp/limiter.h"
@@ -436,7 +438,9 @@ private:
     dsp::Limiter _limiter;
     std::atomic<bool> _limiterEnabled{};
 
+#if ! AEOLUS_NO_CONVOLUTION
     dsp::Convolver _convolver;
+#endif
     dsp::SimpleReverb _simpleReverb;
     std::atomic<int> _reverbType;
     std::atomic<int> _selectedIR;

@@ -155,4 +155,38 @@
   #endif
 #endif
 
+/* -----------------------------------------------------------------------------
+ *  AEOLUS_NO_CONVOLUTION - drop the convolution reverb entirely.
+ *
+ *  The convolver is a partitioned-FFT engine: roughly 1100 lines with its FFT,
+ *  a per-IR history buffer, and a cost that is a SPIKE inside the audio
+ *  callback rather than an average. A device can miss its deadline and drop
+ *  out continuously while its overall CPU load still reads as idle. The
+ *  impulse responses are also the bulk of the embedded data - 6.6 of 9.4 MB
+ *  before they are stubbed out.
+ *
+ *  With this set, Engine keeps only SimpleReverb (eight combs and four
+ *  allpasses per channel, a fixed handful of operations per sample), the
+ *  reverb type is forced to Algorithmic, and asking for Convolution is a
+ *  no-op that reports what it actually did rather than pretending.
+ *
+ *  Off by default everywhere, including the embedded profile: choosing it is
+ *  a decision about sound, not a portability detail, so it stays explicit.
+ * ------------------------------------------------------------------------- */
+
+#ifndef AEOLUS_NO_CONVOLUTION
+  #define AEOLUS_NO_CONVOLUTION 0
+#endif
+
+/*  Which reverb an engine starts with. Follows the knob above: with no
+ *  convolver compiled in there is only one answer, and defaulting to the
+ *  absent one would leave a fresh engine reporting a reverb it cannot run. */
+#ifndef AEOLUS_DEFAULT_REVERB_TYPE
+  #if AEOLUS_NO_CONVOLUTION
+    #define AEOLUS_DEFAULT_REVERB_TYPE ReverbType::Algorithmic
+  #else
+    #define AEOLUS_DEFAULT_REVERB_TYPE ReverbType::Convolution
+  #endif
+#endif
+
 #endif /* AEOLUS_CONFIG_H */

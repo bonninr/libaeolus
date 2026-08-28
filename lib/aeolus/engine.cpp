@@ -385,8 +385,15 @@ void EngineGlobal::loadIRs()
         {}
     });
 
-    // A minimum size we can have is a single convolution block.
+    // A minimum size we can have is a single convolution block. Without a
+    // convolver there is no block size to ask for, and the value is only ever
+    // read back by callers sizing a reverb buffer, so zero is the honest
+    // floor rather than a made-up one.
+#if AEOLUS_NO_CONVOLUTION
+    _longestIRLength = 0;
+#else
     _longestIRLength = dsp::Convolver::BlockSize;
+#endif
 
     for (auto& ir : _irs) {
         if (!readWavFileIntoBuffer(ir.data, ir.size, ir.waveform, (int)ir.startOffset, ir.gain)) {
@@ -442,9 +449,11 @@ Engine::Engine()
     , _remainedSamples{0}
     , _tremulantBuffer{1, SUB_FRAME_LENGTH}
     , _tremulantPhase{0.0f}
+#if ! AEOLUS_NO_CONVOLUTION
     , _convolver{}
+#endif
     , _simpleReverb{}
-    , _reverbType{(int) ReverbType::Convolution}
+    , _reverbType{(int) AEOLUS_DEFAULT_REVERB_TYPE}
     , _selectedIR{0}
     , _irSwitchEvents{}
     , _reverbTailCounter{0}
@@ -478,7 +487,9 @@ void Engine::prepareToPlay(float sampleRate, int frameSize)
 
     // Select the first IR for reverb by default
     setReverbIR(_selectedIR);
+#if ! AEOLUS_NO_CONVOLUTION
     _convolver.setDryWet(1.0f, 0.25f, true);
+#endif
 
     // The algorithmic reverb runs on the output buffer, which is already at
     // the device rate - not at the engine's internal 44100.
@@ -497,6 +508,7 @@ void Engine::setReverbIR(int num)
     const auto& irs = g->getIRs();
 
     if (num >= 0 && num < irs.size()) {
+#if ! AEOLUS_NO_CONVOLUTION
         const auto& ir = irs[num];
         _convolver.setLength(int(ir.waveform.getNumSamples() / dsp::Convolver::BlockSize + 1) * dsp::Convolver::BlockSize);
         _convolver.prepareToPlay(SAMPLE_RATE_F, SUB_FRAME_LENGTH); // these parameters are irrelevant
@@ -504,7 +516,9 @@ void Engine::setReverbIR(int num)
         _convolver.setIR(ir.waveform);
 
         _reverbTailCounter = _convolver.length();
-
+#endif
+        // Still recorded without a convolver: the selection is part of the
+        // engine's state and callers read it back.
         _selectedIR = num;
     }
 }
@@ -520,6 +534,13 @@ void Engine::postReverbIR(int num)
 
 void Engine::setReverbType(ReverbType type)
 {
+#if AEOLUS_NO_CONVOLUTION
+    // Convolution is not in this build. Stay on the algorithmic reverb and
+    // report that, rather than accepting a type that cannot produce sound.
+    if (type == ReverbType::Convolution)
+        return;
+#endif
+
     const int wanted = (int) type;
 
     if (_reverbType.exchange(wanted) == wanted)
@@ -549,12 +570,18 @@ float Engine::getReverbLengthInSeconds() const
     if (getReverbType() == ReverbType::Algorithmic)
         return _simpleReverb.getLengthInSeconds();
 
+#if AEOLUS_NO_CONVOLUTION
+    return 0.0f;
+#else
     return float(_convolver.length()) * SAMPLE_RATE_R;
+#endif
 }
 
 void Engine::setReverbWet(float v)
 {
+#if ! AEOLUS_NO_CONVOLUTION
     _convolver.setDryWet(1.0f, v);
+#endif
     _simpleReverb.setDryWet(1.0f, v);
 }
 
@@ -619,10 +646,14 @@ void Engine::process(float* outL, float* outR, int numFrames, bool isNonRealtime
 
     // When there is no audio generated we let the reverb tail to
     // sound and stop the reverb processing to avoid convolving with silence.
+#if ! AEOLUS_NO_CONVOLUTION
     if (wasAudioGenerated)
         _reverbTailCounter = _convolver.length();
     else
         _reverbTailCounter = jmax(0, _reverbTailCounter - origNumFrames);
+#else
+    (void) wasAudioGenerated;
+#endif
 
     if (getReverbType() == ReverbType::Algorithmic) {
         // No tail gating here: the network is cheap enough to run through
@@ -630,10 +661,12 @@ void Engine::process(float* outL, float* outR, int numFrames, bool isNonRealtime
         if (_simpleReverb.getWet() > 0.0f)
             _simpleReverb.process(origOutL, origOutR, origOutL, origOutR, origNumFrames);
     }
+#if ! AEOLUS_NO_CONVOLUTION
     else if (_reverbTailCounter > 0 && _convolver.isAudible()) {
         _convolver.setNonRealtime(isNonRealtime);
         _convolver.process(origOutL, origOutR, origOutL, origOutR, origNumFrames);
     }
+#endif
 
     applyVolume(origOutL, origOutR, origNumFrames);
 
